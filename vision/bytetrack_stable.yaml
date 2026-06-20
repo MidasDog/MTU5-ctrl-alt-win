@@ -1,0 +1,14 @@
+# Stabilised ByteTrack config for the MTU Sentinel webcam backend.
+#
+# The PPE model's Person class fires at low/flickery confidence on out-of-domain
+# webcam footage (~0.4-0.6), which makes the stock tracker mint a fresh ID every
+# time a track briefly drops — inflating total_unique_people. These settings fight
+# that: keep lost tracks alive much longer, and only START a new unique track on a
+# confident detection (lower-confidence boxes may only EXTEND an existing track).
+tracker_type: bytetrack
+track_high_thresh: 0.30     # first-pass association threshold
+track_low_thresh: 0.10      # second-pass (recover weak/occluded boxes)
+new_track_thresh: 0.50      # a NEW unique ID requires >= this conf (anti-inflation)
+track_buffer: 90            # keep a lost track ~3-6 s for re-acquisition (was 30)
+match_thresh: 0.85          # IoU match gate
+fuse_score: true
