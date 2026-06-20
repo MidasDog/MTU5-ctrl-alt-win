@@ -160,12 +160,20 @@ def main():
             if gaze_ctrl is not None:
                 try:
                     gaze_cmd = gaze_ctrl.update(analytics.views(), (w, h), now=now)
+                    # Approach mode: once a fall SOS is latched, P1 drives the chassis to
+                    # the fallen worker by steering on the pixel cx. That only works if the
+                    # camera faces FORWARD — a panned camera makes cx camera-relative and the
+                    # rover would steer wrong. So freeze the gaze pan to 0 while SOS is live
+                    # (keep tilt so the person on the floor stays framed).
+                    if analytics.fallen_worker_sos:
+                        gaze_ctrl.pan_deg = 0.0
+                        gaze_cmd.pan_deg = 0.0
                     rover_link.send(gaze_cmd)
                 except Exception as _ge:
                     print(f"[gaze] error (vision continues): {_ge}")
 
             count_ok = (gaze_cmd is None) or (not gaze_cmd.moving)
-            analytics.update(detections, now=now, count_enabled=count_ok)
+            analytics.update(detections, now=now, count_enabled=count_ok, frame_size=(w, h))
             block = analytics.to_block()
 
             fps = 0.0

@@ -161,7 +161,8 @@ def main():
         if args.debug and detections:
             print("RAW:", ", ".join(f"{d.label}:{d.confidence:.2f}" for d in detections))
 
-        analytics.update(detections, now=now)
+        fh, fw = frame.shape[:2]
+        analytics.update(detections, now=now, frame_size=(fw, fh))
         block = analytics.to_block()
 
         fps = 0.0

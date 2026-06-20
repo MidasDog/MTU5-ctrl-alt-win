@@ -166,17 +166,26 @@ class VisionAnalytics:
     _fallen: bool = False
     _fall_start: Optional[float] = None              # ts the current fall streak began
     _last_fall_ts: Optional[float] = None            # ts of the most recent fall frame
+    _last_now: Optional[float] = None                # ts of the most recent update()
+    _last_fall_location: Optional[dict] = None       # pixel box of the fallen worker (P1 drives to it)
+    _frame_size: Optional[tuple] = None              # (w, h) of the source frame, for self-describing px
     _ppe_breaches: list = field(default_factory=list)
     _views: list = field(default_factory=list)
 
     # ------------------------------------------------------------------ update
     def update(self, detections: list[Detection], now: Optional[float] = None,
-               count_enabled: bool = True) -> None:
+               count_enabled: bool = True, frame_size: Optional[tuple] = None) -> None:
         """Process one frame's detections. `now` is injectable for testing.
         count_enabled=False (e.g. while the camera is slewing on its pan/tilt) keeps
         current/breach/fall live but suspends unique-ID accumulation, so panning past
-        the same person at new angles doesn't inflate the unique tally."""
+        the same person at new angles doesn't inflate the unique tally.
+        frame_size=(w, h) lets the brain stamp pixel coordinates with their frame
+        dimensions so a consumer (P1's nav) can interpret cx/cy without guessing the
+        resolution."""
         now = time.time() if now is None else now
+        self._last_now = now
+        if frame_size is not None:
+            self._frame_size = frame_size
 
         persons = [d for d in detections if is_person_label(d.label)]
         falls = [d for d in detections if is_fall_label(d.label)]
@@ -193,9 +202,12 @@ class VisionAnalytics:
                     self._seen_ids.add(d.track_id)
 
         # --- fall evidence: trained class (primary) OR geometry (fallback) ---
-        geom_lying = (self.enable_fall_geometry and
-                      any(d.is_lying(self.fallen_aspect_ratio) for d in persons))
-        self._step_fall_debounce(bool(falls) or geom_lying, now)
+        # Pass the actual fallen detections (not just a bool) so the debounce can
+        # capture WHERE the worker is — P1 drives the rover to that pixel box.
+        geom_falls = [d for d in persons
+                      if self.enable_fall_geometry and d.is_lying(self.fallen_aspect_ratio)]
+        all_fall_evidence = falls + geom_falls
+        self._step_fall_debounce(all_fall_evidence, now)
 
         # --- PPE: two sources, one result ---------------------------------
         # (a) association: a person whose required gear has no overlapping box.
@@ -217,14 +229,27 @@ class VisionAnalytics:
                                         missing_by_person, direct)
 
     # ----------------------------------------------------------- fall debounce
-    def _step_fall_debounce(self, evidence: bool, now: float) -> None:
-        if evidence:
+    def _step_fall_debounce(self, fall_detections: "list[Detection]", now: float) -> None:
+        """Debounce the fall signal AND remember where the worker is. While there is
+        live evidence we record the largest fallen box's pixel center + size (the
+        location P1 steers toward); the box is held through brief dropouts and cleared
+        only when the SOS latch clears."""
+        if fall_detections:
             self._last_fall_ts = now
             if self._fall_start is None:
                 self._fall_start = now
+            # largest fallen person = the primary victim to approach
+            d = max(fall_detections, key=lambda det: det.width * det.height)
+            cx = (d.x1 + d.x2) // 2
+            cy = (d.y1 + d.y2) // 2
+            loc = {"cx": cx, "cy": cy, "width": d.width, "height": d.height}
+            if self._frame_size is not None:
+                loc["frame_w"], loc["frame_h"] = int(self._frame_size[0]), int(self._frame_size[1])
+            self._last_fall_location = loc
         elif self._last_fall_ts is not None and \
                 (now - self._last_fall_ts) >= self.fallen_clear_seconds:
             self._fall_start = None
+            self._last_fall_location = None      # clear location when the SOS clears
 
         if self._fall_start is None:
             self._fallen = False
@@ -311,15 +336,29 @@ class VisionAnalytics:
         return self._fallen
 
     @property
+    def fall_duration_s(self) -> float:
+        """How long the current fall has persisted (0.0 when not fallen). Lets the
+        mission layer escalate 'down for N seconds' -> unresponsive."""
+        if not self._fallen or self._fall_start is None or self._last_now is None:
+            return 0.0
+        return max(0.0, self._last_now - self._fall_start)
+
+    @property
     def ppe_breaches(self) -> list:
         return self._ppe_breaches
 
     def to_block(self) -> dict:
-        """Return the `vision_analytics` JSON block exactly per master doc §6."""
+        """Return the `vision_analytics` JSON block exactly per master doc §6.
+
+        `fallen_location` is the pixel box of the fallen worker (or None) — P1's nav
+        steers the chassis so cx -> frame_w/2 and halts on box size (no depth sensor;
+        the OAK is monocular, so box area is the only range cue)."""
         return {
             "total_unique_people": self.total_unique_people,
             "current_people_in_frame": self._current_people,
             "fallen_worker_sos": self._fallen,
+            "fall_duration_s": round(self.fall_duration_s, 1),
+            "fallen_location": self._last_fall_location if self._fallen else None,
             "fod_hazard_detected": False,   # stub — FOD webcam not wired yet
             "ppe_breaches": self._ppe_breaches,
         }
