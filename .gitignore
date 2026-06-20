@@ -1,0 +1,28 @@
+# Ignore macOS system files
+.DS_Store
+
+# Ignore all log files globally
+*.log
+!important.log  # Exception: do not ignore this specific log
+
+# Ignore specific environment variable files
+.env
+serviceAccountKey.json
+
+# Ignore an entire directory (e.g., Node.js dependencies)
+node_modules/
+
+# Ignore a specific file only at the repository root
+/config.txt
+
+# Credentials & Secrets
+.env
+
+# Python Caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Streamlit/Virtual Environments
+.win/
+win/
