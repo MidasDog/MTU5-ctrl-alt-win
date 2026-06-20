@@ -1,22 +1,29 @@
-import requests
 import time
 import random
+import firebase_admin
+from firebase_admin import credentials, firestore
 
-# Pointing to your local server (Person 1 will replace this with your Ngrok URL later)
-API_URL = "http://localhost:8000/api/telemetry"
+# 1. Initialize Firestore Admin SDK directly to bypass missing API server
+try:
+    cred = credentials.Certificate("config/serviceAccountKey.json")
+    if not firebase_admin._apps:
+        firebase_admin.initialize_app(cred)
+    db = firestore.client()
+    print("✅ Successfully connected to Firestore.")
+except Exception as e:
+    print(f"CRITICAL HALT: Firestore initialization failed. {e}")
+    exit()
 
-print("🚀 Starting Mock Rover Data Engine. Transmitting at 2Hz...")
+print("🚀 Starting Mock Rover Direct-Injection Engine. Transmitting at 2Hz...")
 
 while True:
-    # 1. Generate normal fluctuating data
     temp = round(random.uniform(22.0, 26.0), 1)
     
-    # 2. Inject an artificial hazard (10% chance the temperature spikes over 45C)
     if random.random() < 0.10:
         temp = round(random.uniform(46.0, 55.0), 1)
         print("🔥 HAZARD SIMULATED: Temp Spike!")
 
-    # 3. Construct the payload following the strict Master Schema
+    # 2. Strict Schema Alignment (Added vision_analytics)
     mock_payload = {
         "timestamp": int(time.time()),
         "rover_system": {
@@ -34,14 +41,19 @@ while True:
             "flame_detected": False,
             "magnetic_drop_alert": False,
             "acoustic_sos_triggered": False
+        },
+        "vision_analytics": {
+            "total_unique_people": random.randint(10, 50),
+            "current_people_in_frame": random.randint(0, 5)
         }
     }
 
-    # 4. Transmit to your FastAPI server
+    # 3. Direct write to Firestore
     try:
-        requests.post(API_URL, json=mock_payload)
-        print(f"Transmitted -> Temp: {temp}°C | X: {mock_payload['navigation']['x_coord']}")
+        # Using set() overwrites the document cleanly at 2Hz
+        db.collection("telemetry_latest").document("active_rover").set(mock_payload)
+        print(f"Transmitted to DB -> Temp: {temp}°C | People: {mock_payload['vision_analytics']['current_people_in_frame']}")
     except Exception as e:
-        print(f"Connection failed: Is server.py running? Error: {e}")
+        print(f"Database write failed: {e}")
         
-    time.sleep(0.5) # 2Hz refresh rate
+    time.sleep(0.5)
