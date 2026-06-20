@@ -170,8 +170,12 @@ class VisionAnalytics:
     _views: list = field(default_factory=list)
 
     # ------------------------------------------------------------------ update
-    def update(self, detections: list[Detection], now: Optional[float] = None) -> None:
-        """Process one frame's detections. `now` is injectable for testing."""
+    def update(self, detections: list[Detection], now: Optional[float] = None,
+               count_enabled: bool = True) -> None:
+        """Process one frame's detections. `now` is injectable for testing.
+        count_enabled=False (e.g. while the camera is slewing on its pan/tilt) keeps
+        current/breach/fall live but suspends unique-ID accumulation, so panning past
+        the same person at new angles doesn't inflate the unique tally."""
         now = time.time() if now is None else now
 
         persons = [d for d in detections if is_person_label(d.label)]
@@ -180,12 +184,13 @@ class VisionAnalytics:
         self._current_people = len(humans)
 
         # --- unique counting with a min-frames filter to absorb flicker ---
-        for d in humans:
-            if d.track_id is None:
-                continue
-            self._id_frames[d.track_id] = self._id_frames.get(d.track_id, 0) + 1
-            if self._id_frames[d.track_id] >= self.min_frames_for_unique:
-                self._seen_ids.add(d.track_id)
+        if count_enabled:
+            for d in humans:
+                if d.track_id is None:
+                    continue
+                self._id_frames[d.track_id] = self._id_frames.get(d.track_id, 0) + 1
+                if self._id_frames[d.track_id] >= self.min_frames_for_unique:
+                    self._seen_ids.add(d.track_id)
 
         # --- fall evidence: trained class (primary) OR geometry (fallback) ---
         geom_lying = (self.enable_fall_geometry and
