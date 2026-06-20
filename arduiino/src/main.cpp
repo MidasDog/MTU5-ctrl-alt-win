@@ -1,17 +1,23 @@
+#include <Arduino.h>
 #include <ArduinoBLE.h>
 #include <Arduino_APDS9960.h> // Library for Light/Color/Gesture
 #include <Arduino_HS300x.h>   // Library for Temperature/Humidity (Rev2 specific)
 #include "led.h"             // Simple LED control functions
 
 BLEService sensorService("19B10000-E8F2-537E-4F6C-D104768A1214");
-BLEIntCharacteristic lightCharacteristic("19B10001-E8F2-537E-4F6C-D104768A1214", BLERead | BLENotify);
+BLEIntCharacteristic lightCharacteristic("2C3B", BLERead | BLENotify);
 BLEShortCharacteristic temperatureCharacteristic("2A6E", BLERead | BLENotify);
 BLEShortCharacteristic humidityCharacteristic("2A6F", BLERead | BLENotify);
+
+void blink_led(int delay_time){}
 
 void setup() {
 // Initialize Serial communication
 Serial.begin(115200);
-led_init(LED_BUILTIN);
+
+// Initialize LEDs
+pinMode(LED_BUILTIN, OUTPUT);
+digitalWrite(LED_BUILTIN, LOW);
 
 Serial.println("LED initialized!");
 
@@ -85,11 +91,6 @@ if (central) {
   Serial.print(g); Serial.print(",");
   Serial.print(b); Serial.print("\t");
 
-  if (a < 30) {
-    led_on(LED_BUILTIN);
-  } else {
-    led_off(LED_BUILTIN);
-  };
   lightCharacteristic.writeValue(a);
 
   }
@@ -103,6 +104,14 @@ if (central) {
   temperatureCharacteristic.writeValue((short)temperature);
   humidityCharacteristic.writeValue((short)humidity);
 
+  if (temperature > 20.0) {
+    blink_led(500);
+  }
+
+  if (humidity < 40.0 or humidity > 60.0){ // Numbers chosen to avoid static electricity, mold growth, and metal corrosion
+    blink_led(100);
+  }
+
   Serial.print("|| Temp: ");
   Serial.print(temperature);
   Serial.print(" C | Hum: ");
@@ -113,4 +122,11 @@ if (central) {
   delay(1000);
 }
 
+}
+
+void blink_led(int delay_time){
+  digitalWrite(LED_BUILTIN, HIGH);
+  delay(delay_time);
+  digitalWrite(LED_BUILTIN, LOW);
+  delay(delay_time);
 }
