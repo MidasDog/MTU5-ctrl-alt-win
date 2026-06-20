@@ -2,22 +2,23 @@
 #include <ArduinoBLE.h>
 #include <Arduino_APDS9960.h> // Library for Light/Color/Gesture
 #include <Arduino_HS300x.h>   // Library for Temperature/Humidity (Rev2 specific)
-#include "led.h"             // Simple LED control functions
 
 BLEService sensorService("19B10000-E8F2-537E-4F6C-D104768A1214");
 BLEIntCharacteristic lightCharacteristic("2C3B", BLERead | BLENotify);
 BLEShortCharacteristic temperatureCharacteristic("2A6E", BLERead | BLENotify);
 BLEShortCharacteristic humidityCharacteristic("2A6F", BLERead | BLENotify);
 
-void blink_led(int delay_time){}
+int ledPin = LED_BUILTIN;
+
+void blink_led(int led_pin, int delay_time);
 
 void setup() {
 // Initialize Serial communication
 Serial.begin(115200);
 
 // Initialize LEDs
-pinMode(LED_BUILTIN, OUTPUT);
-digitalWrite(LED_BUILTIN, LOW);
+pinMode(ledPin, OUTPUT);
+digitalWrite(ledPin, LOW);
 
 Serial.println("LED initialized!");
 
@@ -32,7 +33,7 @@ if (!BLE.begin()) {
   }
 
 // Configure BLE name and service
-BLE.setLocalName("NanoService"); // The name that will show up on your phone
+BLE.setLocalName("NanoSensors"); // The name that will show up on your phone
 BLE.setAdvertisedService(sensorService); // Tell devices what kind of service we offer
 
 sensorService.addCharacteristic(lightCharacteristic); // Attach the light data container to the service
@@ -105,11 +106,11 @@ if (central) {
   humidityCharacteristic.writeValue((short)humidity);
 
   if (temperature > 20.0) {
-    blink_led(500);
+    blink_led(ledPin, 500);
   }
 
   if (humidity < 40.0 or humidity > 60.0){ // Numbers chosen to avoid static electricity, mold growth, and metal corrosion
-    blink_led(100);
+    blink_led(ledPin, 100);
   }
 
   Serial.print("|| Temp: ");
@@ -124,9 +125,9 @@ if (central) {
 
 }
 
-void blink_led(int delay_time){
-  digitalWrite(LED_BUILTIN, HIGH);
+void blink_led(int led_pin, int delay_time){
+  digitalWrite(led_pin, HIGH);
   delay(delay_time);
-  digitalWrite(LED_BUILTIN, LOW);
+  digitalWrite(led_pin, LOW);
   delay(delay_time);
 }
