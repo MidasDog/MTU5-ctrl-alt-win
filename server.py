@@ -1,11 +1,24 @@
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+import firebase_admin
+from firebase_admin import credentials, firestore
 import uvicorn
-import json
+import logging
 
-app = FastAPI(title="MTU Safety Rover Central API")
+# Suppress excessive logging
+logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
 
-# CRITICAL: Broad CORS configuration to prevent frontend blocking during local development
+if not firebase_admin._apps:
+    try:
+        cred = credentials.Certificate("config/serviceAccountKey.json")
+        firebase_admin.initialize_app(cred)
+    except Exception as e:
+        print(f"CRITICAL: Cannot load Firebase credentials. {e}")
+        exit()
+db = firestore.client()
+
+app = FastAPI(title="MTU Rover API")
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -14,83 +27,52 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# IN-MEMORY STATE: The 48-hour "Database"
-# This strictly enforces the Master JSON schema we agreed upon.
-current_rover_state = {
-    "timestamp": 0,
-    "rover_system": {
-        "state": "idle", 
-        "battery_pct": 100
-    },
-    "navigation": {
-        "x_coord": 0.0, 
-        "y_coord": 0.0, 
-        "in_splash_zone": False
-    },
-    "vision_analytics": {
-        "total_unique_people": 0, 
-        "current_people_in_frame": 0, 
-        "ppe_breaches": []
-    },
-    "environment_sensors": {
-        "ambient_temp_c": 22.0, 
-        "humidity_pct": 40, 
-        "flame_detected": False, 
-        "magnetic_drop_alert": False, 
-        "acoustic_sos_triggered": False
+@app.get("/api/telemetry")
+async def get_telemetry():
+    """Extracts state from Firestore and formats it for React."""
+    rover_doc = db.collection("telemetry_latest").document("active_rover").get()
+    rover_data = rover_doc.to_dict() if rover_doc.exists else {}
+    
+    active_ref = db.collection("violations_active").stream()
+    workers = []
+    for doc in active_ref:
+        v = doc.to_dict()
+        workers.append({
+            "id": v.get("tracking_meta", {}).get("camera_temp_id", "UNK"),
+            "x": v.get("spatial_fusion", {}).get("current_coordinates", {}).get("x", 0),
+            "y": v.get("spatial_fusion", {}).get("current_coordinates", {}).get("y", 0),
+            "compliant": v.get("compliance", {}).get("severity_level") != "CRITICAL",
+            "missing": v.get("compliance", {}).get("missing_gear", []),
+            "duration": v.get("temporal", {}).get("duration_seconds", 0)
+        })
+
+    # Fetch history for the event log
+    history_ref = db.collection("violations_history").order_by("end_time", direction=firestore.Query.DESCENDING).limit(5).stream()
+    event_log = []
+    for h in history_ref:
+        h_data = h.to_dict()
+        event_log.append({
+            "type": "RESOLVED",
+            "msg": f"{h_data.get('worker_id')} compliance restored after {h_data.get('total_duration_seconds')}s."
+        })
+
+    return {
+        "rover": {
+            "x": rover_data.get("navigation", {}).get("current_position", {}).get("x", 50),
+            "y": rover_data.get("navigation", {}).get("current_position", {}).get("y", 50),
+            "battery": rover_data.get("rover_system", {}).get("battery_pct", 100),
+            "status": rover_data.get("rover_system", {}).get("state", "Patrolling")
+        },
+        "environment": {
+            "temp": rover_data.get("environment_sensors", {}).get("ambient_temp_c", 25.0),
+            "humidity": rover_data.get("environment_sensors", {}).get("humidity_pct", 50),
+            "flame": rover_data.get("environment_sensors", {}).get("flame_detected", False),
+            "magnetic_anomaly": rover_data.get("environment_sensors", {}).get("magnetic_drop_alert", False),
+            "sos_triggered": rover_data.get("environment_sensors", {}).get("acoustic_sos_triggered", False)
+        },
+        "workers": workers,
+        "eventLog": event_log
     }
-}
-
-active_dashboard_clients = []
-
-@app.get("/")
-def health_check():
-    """Basic health check to verify the server is running."""
-    return {"status": "MTU Rover API is online", "latest_state": current_rover_state}
-
-@app.post("/api/telemetry")
-async def update_telemetry(payload: dict):
-    """
-    ENDPOINT FOR PERSON 1: The Navigator's Python script will POST the merged data here.
-    """
-    global current_rover_state
-    
-    # Update the in-memory state with the new data from the rover
-    current_rover_state.update(payload)
-    
-    # Immediately broadcast this new state to all connected UI dashboards
-    disconnected_clients = []
-    for client in active_dashboard_clients:
-        try:
-            await client.send_text(json.dumps(current_rover_state))
-        except WebSocketDisconnect:
-            disconnected_clients.append(client)
-            
-    # Clean up dead connections
-    for client in disconnected_clients:
-        active_dashboard_clients.remove(client)
-        
-    return {"status": "telemetry_updated_and_broadcasted"}
-
-@app.websocket("/ws/dashboard")
-async def dashboard_websocket(websocket: WebSocket):
-    """
-    ENDPOINT FOR PERSON 4 (You): Your frontend UI connects here to receive live updates.
-    """
-    await websocket.accept()
-    active_dashboard_clients.append(websocket)
-    try:
-        # Push the current state the second the UI connects
-        await websocket.send_text(json.dumps(current_rover_state))
-        
-        # Keep connection open indefinitely
-        while True:
-            await websocket.receive_text() 
-            
-    except WebSocketDisconnect:
-        active_dashboard_clients.remove(websocket)
 
 if __name__ == "__main__":
-    # Host on 0.0.0.0 so it is accessible to other devices on the local network (or Ngrok)
-    print("Initializing MTU Rover Server...")
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run("server:app", host="0.0.0.0", port=8000, reload=True)
