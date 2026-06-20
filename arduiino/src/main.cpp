@@ -3,14 +3,46 @@
 #include <Arduino_APDS9960.h> // Library for Light/Color/Gesture
 #include <Arduino_HS300x.h>   // Library for Temperature/Humidity (Rev2 specific)
 
-BLEService sensorService("19B10000-E8F2-537E-4F6C-D104768A1214");
-BLEIntCharacteristic lightCharacteristic("2C3B", BLERead | BLENotify);
-BLEShortCharacteristic temperatureCharacteristic("2A6E", BLERead | BLENotify);
-BLEShortCharacteristic humidityCharacteristic("2A6F", BLERead | BLENotify);
+// Device: Arduino Nano 33 BLE Sense Rev2
+// This sketch reads ambient light, temperature, humidity, and radar
+// messages and exposes them over a custom BLE service with three
 
+// Output pins
 int ledPin = LED_BUILTIN;
+int buzzer = 12;
+int redLED = 10;
+int yellowLED = 9;
+int greenLED = 8;
 
-void blink_led(int led_pin, int delay_time);
+unsigned long previousMillis = 0;
+const long updateInterval = 1000; // 1 second interval for sensors/BLE
+
+// Non-blocking LED variables
+unsigned long ledPreviousMillis = 0;
+bool ledState = LOW;
+int currentLedInterval = 0; // 0 means off
+
+// Melody frequencies constants
+const int NOTE_SOL_LOW = 196;
+const int NOTE_LA_LOW = 220;
+const int NOTE_SI_LOW = 247;
+const int NOTE_DO = 262;
+const int NOTE_RE = 294;
+const int NOTE_MI = 330;
+const int NOTE_FA = 350;
+const int NOTE_SOL = 392;
+const int NOTE_LA = 440;
+const int NOTE_SI = 494;
+const int NOTE_DO_HIGH = 523;
+const int NOTE_RE_HIGH = 587;
+const int NOTE_MI_HIGH = 659;
+const int NOTE_FA_HIGH = 698;
+
+void play_note(const int frequency, const int duration) {
+  tone(buzzer, frequency, duration);
+  delay(duration + 50); // Add a small pause between notes
+  noTone(buzzer);
+}
 
 void setup() {
 // Initialize Serial communication
@@ -18,7 +50,13 @@ Serial.begin(115200);
 
 // Initialize LEDs
 pinMode(ledPin, OUTPUT);
+pinMode(redLED, OUTPUT);
+pinMode(yellowLED, OUTPUT);
+pinMode(greenLED, OUTPUT);
 digitalWrite(ledPin, LOW);
+digitalWrite(redLED, LOW);
+digitalWrite(yellowLED, LOW);
+digitalWrite(greenLED, LOW);
 
 Serial.println("LED initialized!");
 
@@ -26,20 +64,6 @@ Serial.println("LED initialized!");
 while (!Serial) { delay(10); }
 
 Serial.println("Starting Nano 33 BLE Sense Rev2 Sensor Initialization...");
-
-if (!BLE.begin()) {
-    Serial.println("ERROR: Starting Bluetooth Low Energy module failed!");
-    while (1) { delay(100); }
-  }
-
-// Configure BLE name and service
-BLE.setLocalName("NanoSensors"); // The name that will show up on your phone
-BLE.setAdvertisedService(sensorService); // Tell devices what kind of service we offer
-
-sensorService.addCharacteristic(lightCharacteristic); // Attach the light data container to the service
-sensorService.addCharacteristic(temperatureCharacteristic); // Attach the temperature data container to the service
-sensorService.addCharacteristic(humidityCharacteristic); // Attach the humidity data container to the service
-BLE.addService(sensorService); // Add the complete service to the BLE hardware
 
 // Initialize the APDS9960 (Light/Color/Proximity)
 // TRAP: Halts the program if the sensor fails to boot
@@ -57,77 +81,75 @@ while (1) { delay(100); }
 }
 Serial.println("HS3003 Temp/Humidity Sensor initialized.");
 
-// Set initial values for characteristics
-lightCharacteristic.writeValue(0);
-temperatureCharacteristic.writeValue(0);
-humidityCharacteristic.writeValue(0);
-
-BLE.advertise();
-  Serial.println("BLE Active! Waiting for a smartphone to connect...");
-  Serial.println("----------------------------------------");
-
 Serial.println("Initialization complete. Reading data...");
 Serial.println("----------------------------------------");
 }
 
 void loop() {
-BLEDevice central = BLE.central();
+  // 1. Declare variables ONCE at the top
+  static int r = 0, g = 0, b = 0, a = 0; 
+  static float temperature = 0;
+  static float humidity = 0;
 
-if (central) {
-  Serial.print("Connected to smartphone MAC: ");
-  Serial.println(central.address());
+  unsigned long currentMillis = millis();
 
-  // --- 1. READ LIGHT AND COLOR DATA ---
-  // Check if new light/color data is available to read
-  if (APDS.colorAvailable()) {
-  int r, g, b, a;
+  // 2. Only enter this block once per second
+  if (currentMillis - previousMillis >= updateInterval) {
+    previousMillis = currentMillis;
 
-  // Read Red, Green, Blue, and Ambient Light (a)
-  APDS.readColor(r, g, b, a);
+    // Update values
+    if (APDS.colorAvailable()) {
+      APDS.readColor(r, g, b, a);
+    }
+    temperature = HS300x.readTemperature();
+    humidity    = HS300x.readHumidity();
 
-  Serial.print("Ambient Light: ");
-  Serial.print(a);
-  Serial.print(" | RGB: ");
-  Serial.print(r); Serial.print(",");
-  Serial.print(g); Serial.print(",");
-  Serial.print(b); Serial.print("\t");
+    // Logic for LEDs
+    if (temperature > 20.0) {
+      currentLedInterval = 500;
+      play_note(NOTE_RE, 250);
+      play_note(NOTE_RE, 250);
+      play_note(NOTE_RE, 250);
+      play_note(NOTE_SOL_LOW, 500);
+      play_note(NOTE_RE_HIGH, 500);
+      play_note(NOTE_DO_HIGH, 250);
+      play_note(NOTE_SI, 250);
+      play_note(NOTE_LA, 250);
+      play_note(NOTE_SOL, 1000);
+      play_note(NOTE_RE_HIGH, 500);
 
-  lightCharacteristic.writeValue(a);
+      play_note(NOTE_DO, 250);
+      play_note(NOTE_SI_LOW, 250);
+      play_note(NOTE_LA_LOW, 250);
+      play_note(NOTE_SOL, 1000);
+      play_note(NOTE_RE, 500);
 
+      play_note(NOTE_DO, 250);
+      play_note(NOTE_SI_LOW, 250);
+      play_note(NOTE_DO, 250);
+      play_note(NOTE_LA_LOW, 500);
+    }
+    if (humidity < 40.0 || humidity > 60.0) { currentLedInterval = 100; }
+
+    // 3. Print INSIDE the block so it only prints once per second
+    Serial.print("[");
+    Serial.print("r:"); Serial.print(r); Serial.print(",");
+    Serial.print("g:"); Serial.print(g); Serial.print(",");
+    Serial.print("b:"); Serial.print(b); Serial.print(",");
+    Serial.print("a:"); Serial.print(a); Serial.print(",");
+    Serial.print("temp:"); Serial.print(temperature); Serial.print(",");
+    Serial.print("hum:"); Serial.print(humidity);
+    Serial.println("]"); 
+  } 
+
+  // 4. Non-blocking LED logic (Keep this outside so it runs constantly)
+  if (currentLedInterval > 0) {
+    if (currentMillis - ledPreviousMillis >= currentLedInterval) {
+      ledPreviousMillis = currentMillis;
+      ledState = !ledState;
+      digitalWrite(ledPin, ledState);
+    }
+  } else {
+    digitalWrite(ledPin, LOW);
   }
-
-  // --- 2. READ TEMPERATURE AND HUMIDITY DATA ---
-  // Read temperature in Celsius
-  float temperature = HS300x.readTemperature();
-  // Read relative humidity percentage
-  float humidity    = HS300x.readHumidity();
-
-  temperatureCharacteristic.writeValue((short)temperature);
-  humidityCharacteristic.writeValue((short)humidity);
-
-  if (temperature > 20.0) {
-    blink_led(ledPin, 500);
-  }
-
-  if (humidity < 40.0 or humidity > 60.0){ // Numbers chosen to avoid static electricity, mold growth, and metal corrosion
-    blink_led(ledPin, 100);
-  }
-
-  Serial.print("|| Temp: ");
-  Serial.print(temperature);
-  Serial.print(" C | Hum: ");
-  Serial.print(humidity);
-  Serial.println(" %");
-
-  // Wait 1 second before the next reading
-  delay(1000);
-}
-
-}
-
-void blink_led(int led_pin, int delay_time){
-  digitalWrite(led_pin, HIGH);
-  delay(delay_time);
-  digitalWrite(led_pin, LOW);
-  delay(delay_time);
 }
