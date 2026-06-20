@@ -16,23 +16,42 @@ st.title("🛡️ MTU Facility Guardian — Spatial Operations Center")
 # --- SECTION 1: REAL-TIME TELEMETRY (Refreshes every 1 second) ---
 @st.fragment(run_every=1)
 def render_live_telemetry():
-    doc_ref = db.collection("telemetry_latest").document("active_rover")
+    doc_ref = db.collection("rover").document("live")
     doc = doc_ref.get()
     
     if doc.exists:
-        data = doc.to_dict()
-        nav = data.get("navigation", {}).get("current_position", {})
+        data = doc.to_dict() or {}
+        
+        # 1. Navigation Map Extraction
+        nav = data.get("navigation", {})
+        x_val = nav.get("x_coord", 0)
+        y_val = nav.get("y_coord", 0)
+        
+        # 2. Environment Sensors Map Extraction (Schema corrected here)
         env = data.get("environment_sensors", {})
+        ambient_temp = env.get("ambient_temp_c", 0)
+        flame_detected = env.get("flame_detected", False)
+        
+        # 3. Vision Analytics Map Extraction
         vision = data.get("vision_analytics", {})
+        people_count = vision.get("current_people_in_frame", 0)
         
+        # 4. Rover System Map Extraction
+        rover_sys = data.get("rover_system", {})
+        battery = rover_sys.get("battery_pct", 0)
+        
+        # Render Metrics
         col1, col2, col3, col4 = st.columns(4)
-        col1.metric("🌡️ Ambient Temp", f"{env.get('ambient_temp_c', 0)} °C")
-        col2.metric("👥 Workers in Frame", f"{vision.get('current_people_count', 0)}")
-        col3.metric("🔋 Rover Battery", f"{data.get('rover_system', {}).get('battery_pct', 0)}%")
-        col4.metric("📍 Rover Location", f"X: {nav.get('x', 0)} | Y: {nav.get('y', 0)}")
+        col1.metric("🌡️ Ambient Temp", f"{ambient_temp} °C")
+        col2.metric("👥 Workers in Frame", f"{people_count}")
+        col3.metric("🔋 Rover Battery", f"{battery}%")
+        col4.metric("📍 Rover Location", f"X: {x_val} | Y: {y_val}")
         
-        if env.get("flame_detected") or env.get("ambient_temp_c", 0) > 45:
+        # Hazard Logic
+        if flame_detected or ambient_temp > 45:
             st.error("🚨 CRITICAL HAZARD: Thermal thresholds breached in active patrol zone!")
+    else:
+        st.warning("Awaiting rover telemetry stream...")
 
 render_live_telemetry()
 st.markdown("---")

@@ -30,7 +30,7 @@ app.add_middleware(
 @app.get("/api/telemetry")
 async def get_telemetry():
     """Extracts state from Firestore and formats it for React."""
-    rover_doc = db.collection("telemetry_latest").document("active_rover").get()
+    rover_doc = db.collection("rover").document("live").get()
     rover_data = rover_doc.to_dict() if rover_doc.exists else {}
     
     active_ref = db.collection("violations_active").stream()
@@ -58,8 +58,8 @@ async def get_telemetry():
 
     return {
         "rover": {
-            "x": rover_data.get("navigation", {}).get("current_position", {}).get("x", 50),
-            "y": rover_data.get("navigation", {}).get("current_position", {}).get("y", 50),
+            "x": rover_data.get("navigation", {}).get("x_coord", 50),
+            "y": rover_data.get("navigation", {}).get("y_coord", 50),
             "battery": rover_data.get("rover_system", {}).get("battery_pct", 100),
             "status": rover_data.get("rover_system", {}).get("state", "Patrolling")
         },
