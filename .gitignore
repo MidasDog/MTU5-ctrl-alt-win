@@ -1,3 +1,32 @@
+# Datasets (large, re-downloadable from Roboflow)
+dataset/
+
+# Training runs / outputs
+runs/
+
+# Python venv
+convert/
+
+# Caches
+.cache/
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+
+# Model weights (base models re-downloadable; trained model reproducible)
+# To share the final model later: `git add -f ppe_trained.pt`
+*.pt
+
+# Reproducible export artifacts (regenerate from the .pt)
+*.onnx
+
+# Vendored YOLO reference clones (conversion research)
+tools/
+
+# Intermediate BGR archive — superseded by ppe_oak_rgb.tar.xz (which IS committed,
+# it's the deployable the OAK runs). Regenerate via fix_archive_rgb.py if needed.
+ppe_oak.tar.xz
 # Ignore macOS system files
 .DS_Store
 
@@ -14,14 +43,6 @@ node_modules/
 
 # Ignore a specific file only at the repository root
 /config.txt
-
-# Credentials & Secrets
-.env
-
-# Python Caches
-__pycache__/
-*.pyc
-.pytest_cache/
 
 # Streamlit/Virtual Environments
 .win/
