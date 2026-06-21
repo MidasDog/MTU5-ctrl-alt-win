@@ -16,6 +16,13 @@ export default function App() {
   const [isTrackingActive, setIsTrackingActive] = useState(false);
   const [connectionError, setConnectionError] = useState(false);
 
+  // Live camera feed (MJPEG straight from the rover over the LAN — NOT via Firebase).
+  // Set REACT_APP_CAMERA_URL, or paste the rover IP in the field on the camera card.
+  const [cameraUrl, setCameraUrl] = useState(
+    process.env.REACT_APP_CAMERA_URL || 'http://localhost:8090/stream');
+  const [camOnline, setCamOnline] = useState(true);
+  const [camKey, setCamKey] = useState(0);
+
   useEffect(() => {
     if (!isTrackingActive) return;
 
@@ -110,6 +117,47 @@ export default function App() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-8 space-y-6">
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="font-semibold text-slate-300 flex items-center gap-2">
+                <Eye className="w-5 h-5 text-cyan-500" /> Rover Camera — Live AI Feed
+              </h2>
+              <input
+                value={cameraUrl}
+                onChange={(e) => setCameraUrl(e.target.value)}
+                className="text-xs font-mono bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-400 w-60 focus:outline-none focus:border-cyan-700"
+                placeholder="http://<rover-ip>:8090/stream"
+              />
+            </div>
+            <div className="relative w-full aspect-video bg-slate-950 border border-slate-800 rounded-lg overflow-hidden flex items-center justify-center">
+              {camOnline ? (
+                <img
+                  key={camKey}
+                  src={cameraUrl}
+                  alt="Rover camera"
+                  className="w-full h-full object-contain"
+                  onError={() => setCamOnline(false)}
+                />
+              ) : (
+                <div className="text-center text-slate-600">
+                  <Eye className="w-10 h-10 mx-auto mb-2 opacity-40" />
+                  <p className="text-sm">Camera offline — start the rover vision feed</p>
+                  <button
+                    onClick={() => { setCamKey((k) => k + 1); setCamOnline(true); }}
+                    className="mt-3 px-3 py-1 text-xs rounded bg-cyan-900/50 text-cyan-400 border border-cyan-800"
+                  >
+                    Reconnect
+                  </button>
+                </div>
+              )}
+              {camOnline && fallSos && (
+                <div className="absolute top-2 left-2 bg-amber-500 text-slate-950 text-xs font-bold px-2 py-1 rounded animate-pulse">
+                  ● TRACKING FALLEN WORKER
+                </div>
+              )}
+            </div>
+          </div>
+
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
             <div className="flex justify-between items-center mb-4">
               <h2 className="font-semibold text-slate-300 flex items-center gap-2">

@@ -65,6 +65,10 @@ def parse_args():
                    help="also draw muted negation/other boxes (NO-*, cones, etc.)")
     p.add_argument("--debug", action="store_true",
                    help="print every frame's raw detections (label+conf) to the console")
+    p.add_argument("--stream-port", type=int, default=None,
+                   help="serve the ANNOTATED feed as MJPEG on this port (dashboard <img>)")
+    p.add_argument("--no-window", action="store_true",
+                   help="headless: don't open the OpenCV window")
     return p.parse_args()
 
 
@@ -113,6 +117,12 @@ def main():
     cap = cv2.VideoCapture(args.cam)
     if not cap.isOpened():
         sys.exit(f"Could not open webcam index {args.cam}. Try --cam 1.")
+
+    streamer = None
+    if args.stream_port:
+        from mjpeg_stream import FrameStreamer
+        streamer = FrameStreamer(args.stream_port).start()
+        print(f"Camera feed: MJPEG on http://0.0.0.0:{args.stream_port}/stream")
 
     frame_times = deque(maxlen=30)   # rolling window for a smooth FPS read
     last_emit = 0.0
@@ -172,7 +182,10 @@ def main():
                 fps = (len(frame_times) - 1) / span
 
         overlay.render(frame, analytics.views(), block, fps, show_all=args.show_all)
-        cv2.imshow("MTU Sentinel - Vision Brain (webcam)  [q to quit]", frame)
+        if streamer is not None:
+            streamer.update(frame)               # push the annotated frame to the dashboard
+        if not args.no_window:
+            cv2.imshow("MTU Sentinel - Vision Brain (webcam)  [q to quit]", frame)
 
         # emit JSON at ~1 Hz (console + optional file for P1's router)
         if now - last_emit >= 1.0:
@@ -184,11 +197,13 @@ def main():
                     json.dumps({"vision_analytics": block}, indent=2))
             last_emit = now
 
-        if cv2.waitKey(1) == ord("q"):
+        if not args.no_window and cv2.waitKey(1) == ord("q"):
             break
 
     cap.release()
     cv2.destroyAllWindows()
+    if streamer is not None:
+        streamer.close()
     print("Done. Final block:", json.dumps(analytics.to_block()))
 
 
