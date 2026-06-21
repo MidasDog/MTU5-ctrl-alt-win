@@ -61,8 +61,16 @@ ctrl-alt-win/
 This is what you present: the rover runs its full stack and pushes live data to Firebase; the
 dashboard (on a laptop) reads that same Firebase project and embeds the rover's live camera.
 
-**On the Pi** — drop the key at `config/serviceAccountKey.json`, stop the Waveshare autorun so it
-doesn't fight `mission_control` for the chassis UART, then launch everything:
+**On the Pi** — first-time setup uses **two small venvs** (NOT the big `requirements.txt`,
+which is a dev-laptop freeze full of torch/CUDA/streamlit that fills the SD card and doesn't
+apply to an ARM Pi):
+```bash
+python3 -m venv rpi_venv && rpi_venv/bin/pip install -r requirements-pi.txt   # telemetry/sensors/mission
+python3 -m venv oak      && oak/bin/pip install -r requirements-oak.txt        # OAK-1 vision
+export ROVER_PY=rpi_venv/bin/python3       # run_rover.sh uses this for the non-vision scripts
+```
+Then each run — drop the key at `config/serviceAccountKey.json`, stop the Waveshare autorun so it
+doesn't fight `mission_control` for the chassis UART, and launch everything:
 ```bash
 sudo systemctl stop ugv_rpi.service
 ./run_rover.sh                 # add --no-obstacle if that MCU isn't wired
@@ -72,6 +80,7 @@ the camera MJPEG stream on port 8090.
 
 **On a laptop** (same Firebase project; on the demo hotspot so it can also reach the Pi's camera):
 ```bash
+pip install -r requirements-server.txt # fastapi + uvicorn + firebase-admin (backend only)
 python server.py                       # API bridge on :8000  (reads Firebase /rover/live)
 cd frontend && npm install && npm start # dashboard on :3000
 ```
