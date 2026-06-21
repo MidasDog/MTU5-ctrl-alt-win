@@ -1,64 +1,62 @@
 ## ⚙️ Prerequisites & Setup
 
-### 1. Security Credentials
-You must possess a valid Google Cloud Service Account key to communicate with the Firestore database.
-1. Obtain the `serviceAccountKey.json` file from your project administrator.
-2. Place it exactly at: `CTRL-ALT-WIN/config/serviceAccountKey.json`.
-3. **DO NOT commit this file to version control.**
+### 1. Firebase credentials
+You need a Google Cloud service-account key for the Firestore project.
+1. Get the `serviceAccountKey.json` from the project admin.
+2. Place it at **`config/serviceAccountKey.json`** (this exact path; it is git-ignored).
+   Alternatively, point `GOOGLE_APPLICATION_CREDENTIALS` at it.
+3. **Never commit it.** If a key is ever exposed, revoke + rotate it in the Firebase console.
 
-### 2. Backend Environment (Python API & Simulators)
-Navigate to the root directory (`CTRL-ALT-WIN`) and initialize the Python environment:
-
-\`\`\`bash
-# Activate the virtual environment
-source win/bin/activate     # macOS/Linux
-# OR: win\Scripts\activate  # Windows
-
-# Install required API and Firebase libraries
+### 2. Python environment (dashboard side: server + telemetry mock)
+```bash
+python -m venv .venv
+. .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-\`\`\`
+```
 
-### 3. Frontend Environment (React UI)
-Navigate to the frontend directory to install the React and Tailwind build dependencies:
-
-\`\`\`bash
+### 3. Frontend
+```bash
 cd frontend
 npm install
-\`\`\`
+```
 
 ---
 
-## 🚀 Execution Protocol
+## 🚀 Run
 
-To prevent fetch errors or silent schema failures, the microservices must be initialized in the following sequence using **three separate terminal windows**.
+### Dashboard demo (no hardware) — three terminals from the repo root
+```bash
+# 1) telemetry (mock §6 -> Firestore /rover/live + /incidents)
+python raspberry_pi/telemetry.py
 
-SKIP TERMINAL 1 IF RUNNING FROM PI
-### Terminal 1: Initialize the Hardware Simulator
-Simulates the Raspberry Pi pushing live coordinates, thermal data, and PPE tracking to Firestore at 2Hz.
-\`\`\`bash
-# From the project root
-source win/bin/activate
-cd simulators
-python stateful_simulator.py
-\`\`\`
-
-
-START HERE
-### Terminal 2: Initialize the API Bridge
-Stands up the FastAPI middleware on `localhost:8000` to securely query Firestore and serve flattened JSON payloads to the frontend.
-\`\`\`bash
-# From the project root
-source win/bin/activate
+# 2) API bridge (localhost:8000)
 python server.py
-\`\`\`
 
-### Terminal 3: Initialize the Operations Dashboard
-Compiles the React application and launches the development server on `localhost:3000`.
-\`\`\`bash
-# From the frontend directory
-cd frontend
-npm start
-\`\`\`
+# 3) React dashboard (localhost:3000)
+cd frontend && npm start
+```
+Open http://localhost:3000 and click **Initialize Tracking**. The mock stream periodically
+raises PPE breaches, thermal spikes, and worker-down (fall) events so every dashboard state
+is visible.
 
-### Dashboard Activation
-Once the browser automatically opens `http://localhost:3000`, the dashboard will be in **STANDBY** mode. Click the **Initialize Tracking** button in the top right corner to establish the API uplink and begin visualizing the real-time data stream.
+### On the rover (real hardware)
+On the Pi:
+```bash
+# stop the Waveshare autorun so it doesn't fight for the chassis UART
+sudo systemctl stop ugv_rpi.service
+
+# launch the whole on-rover stack (sensors + vision + supervisor + telemetry)
+./run_rover.sh                  # --no-obstacle if the obstacle MCU isn't wired
+```
+Run the dashboard (server.py + React) on a laptop against the same Firebase project.
+
+Useful env overrides (see `raspberry_pi/rover_paths.py`): `OAK_PY`, `ROVER_PY`,
+`SENSOR_PORT`, `OBSTACLE_PORT`, `CHASSIS_PORT`, `TELEMETRY_MODE`, `ROVER_STATE_DIR`,
+`GOOGLE_APPLICATION_CREDENTIALS`, `FLAME_TEMP_C`.
+
+### Test the supervisor logic without a chassis
+```bash
+DRY_RUN=1 ./run_rover.sh
+# or just the state machine, on a laptop:
+ROVER_STATE_DIR=./_state python raspberry_pi/mission_control.py --dry-run
+```

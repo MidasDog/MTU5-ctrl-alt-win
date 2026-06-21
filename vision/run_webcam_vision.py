@@ -178,7 +178,10 @@ def main():
         if now - last_emit >= 1.0:
             print(json.dumps({"vision_analytics": block}))
             if args.json_out:
-                Path(args.json_out).write_text(json.dumps(block, indent=2))
+                # Write the SAME wrapped shape as stdout so every consumer
+                # (mission_control, telemetry) reads .get("vision_analytics").
+                Path(args.json_out).write_text(
+                    json.dumps({"vision_analytics": block}, indent=2))
             last_emit = now
 
         if cv2.waitKey(1) == ord("q"):

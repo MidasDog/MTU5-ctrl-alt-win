@@ -8,6 +8,7 @@ export default function App() {
   const [telemetry, setTelemetry] = useState({
     rover: { x: 50, y: 50, battery: 100, status: 'Initializing' },
     environment: { temp: 25.0, humidity: 45, flame: false, magnetic_anomaly: false, sos_triggered: false },
+    safety: { fallen_worker_sos: false, fall_duration_s: 0, fallen_location: null, state: 'patrol', people_in_frame: 0, total_unique_people: 0 },
     workers: [],
     eventLog: []
   });
@@ -37,6 +38,9 @@ export default function App() {
   }, [isTrackingActive]);
 
   const isEmergency = telemetry.environment.flame || telemetry.environment.temp > 45;
+  const safety = telemetry.safety || {};
+  const fallSos = safety.fallen_worker_sos;
+  const fallUnresponsive = (safety.fall_duration_s || 0) >= 10;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-200 p-4 font-sans selection:bg-cyan-900">
@@ -69,6 +73,25 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      {fallSos && (
+        <div className="bg-amber-500 text-slate-950 p-4 rounded-lg mb-6 flex items-center justify-between animate-pulse">
+          <div className="flex items-center gap-3">
+            <AlertTriangle className="w-8 h-8" />
+            <div>
+              <h2 className="font-bold text-lg">
+                {fallUnresponsive ? 'WORKER DOWN — UNRESPONSIVE' : 'WORKER DOWN — RESPONDING'}
+              </h2>
+              <p className="text-amber-950 text-sm">
+                Rover en route to fallen worker ({String(safety.state || 'sos_approach').replace(/_/g, ' ')}). Responders dispatched to rover location.
+              </p>
+            </div>
+          </div>
+          <div className="text-3xl font-bold font-mono">
+            {Math.round(safety.fall_duration_s || 0)}s
+          </div>
+        </div>
+      )}
 
       {isEmergency && (
         <div className="bg-rose-600 text-white p-4 rounded-lg mb-6 flex items-center justify-between animate-pulse">
