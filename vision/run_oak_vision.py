@@ -35,6 +35,8 @@ except ImportError as e:
 sys.path.insert(0, str(Path(__file__).parent))
 from vision_core import Detection, VisionAnalytics  # noqa: E402
 import overlay  # noqa: E402
+from gaze import GazeController  # noqa: E402
+from rover_link import RoverLink  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 # RGB-corrected archive (reverse_channels=True) — see fix_archive_rgb.py.
@@ -72,6 +74,15 @@ def parse_args():
                    help="also draw muted negation/other boxes")
     p.add_argument("--debug", action="store_true",
                    help="print every frame's raw detections (label+conf)")
+    # --- gaze / pan-tilt ---
+    p.add_argument("--gaze", action="store_true",
+                   help="enable pan/tilt gaze control (off by default)")
+    p.add_argument("--gaze-transport", choices=["router", "direct"], default="router",
+                   help="router=write JSON file P1 polls; direct=serial to WAVE ROVER board")
+    p.add_argument("--gaze-port", default="COM7",
+                   help="serial port for --gaze-transport direct (default COM7)")
+    p.add_argument("--gaze-out", default=None,
+                   help="file path for router-mode gaze messages (None=stdout)")
     return p.parse_args()
 
 
@@ -82,6 +93,18 @@ def main():
 
     required = tuple(c.strip() for c in args.ppe_classes.split(",") if c.strip())
     analytics = VisionAnalytics(enable_ppe=True, required_ppe=required)
+
+    gaze_ctrl = None
+    rover_link = None
+    if args.gaze:
+        gaze_ctrl = GazeController()
+        rover_link = RoverLink(
+            transport=args.gaze_transport,
+            gaze_out=args.gaze_out,
+            port=args.gaze_port,
+        )
+        print(f"Gaze enabled — transport={args.gaze_transport}"
+              + (f" port={args.gaze_port}" if args.gaze_transport == "direct" else ""))
 
     archive = dai.NNArchive(args.archive)
 
@@ -132,7 +155,25 @@ def main():
             if args.debug and detections:
                 print("RAW:", ", ".join(f"{d.label}:{d.confidence:.2f}" for d in detections))
 
-            analytics.update(detections, now=now)
+            # gaze: compute command BEFORE analytics.update so we can gate counting
+            gaze_cmd = None
+            if gaze_ctrl is not None:
+                try:
+                    gaze_cmd = gaze_ctrl.update(analytics.views(), (w, h), now=now)
+                    # Approach mode: once a fall SOS is latched, P1 drives the chassis to
+                    # the fallen worker by steering on the pixel cx. That only works if the
+                    # camera faces FORWARD — a panned camera makes cx camera-relative and the
+                    # rover would steer wrong. So freeze the gaze pan to 0 while SOS is live
+                    # (keep tilt so the person on the floor stays framed).
+                    if analytics.fallen_worker_sos:
+                        gaze_ctrl.pan_deg = 0.0
+                        gaze_cmd.pan_deg = 0.0
+                    rover_link.send(gaze_cmd)
+                except Exception as _ge:
+                    print(f"[gaze] error (vision continues): {_ge}")
+
+            count_ok = (gaze_cmd is None) or (not gaze_cmd.moving)
+            analytics.update(detections, now=now, count_enabled=count_ok, frame_size=(w, h))
             block = analytics.to_block()
 
             fps = 0.0
@@ -154,6 +195,8 @@ def main():
                 break
 
         cv2.destroyAllWindows()
+        if rover_link is not None:
+            rover_link.close()
         print("Done. Final block:", json.dumps(analytics.to_block()))
 
 

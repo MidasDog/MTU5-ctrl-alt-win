@@ -19,14 +19,16 @@ the best weights to the project root as ppe_trained.pt.
 import shutil
 import sys
 from pathlib import Path
+import torch
+from ultralytics import YOLO
 
 ROOT = Path(__file__).resolve().parent.parent
-BASE_MODEL = ROOT / "yolo26n.pt"
+BASE_MODEL = Path(r"C:\Users\dhana\WorkProjects\ctrl-alt-win\runs\detect\ppe\weights\best.pt")
 DATA_YAML = ROOT / "dataset" / "ppe-public" / "data.yaml"
 OUTPUT_WEIGHTS = ROOT / "ppe_trained.pt"
 
 # Hyperparameters agreed with the user: balanced quality on an RTX 4060 (8 GB).
-EPOCHS = 50
+EPOCHS = 20
 PATIENCE = 15        # early-stop if val mAP plateaus for this many epochs
 BATCH = 16
 IMGSZ = 640
@@ -38,13 +40,6 @@ def main():
         sys.exit(f"Base model not found: {BASE_MODEL}")
     if not DATA_YAML.exists():
         sys.exit(f"data.yaml not found: {DATA_YAML}")
-
-    try:
-        import torch
-        from ultralytics import YOLO
-    except ImportError as e:
-        sys.exit(f"Missing dep ({e}). Use the convert venv:\n"
-                 "  convert\\Scripts\\python.exe vision\\train_ppe.py")
 
     if not torch.cuda.is_available():
         print("WARNING: CUDA not available — training would fall back to CPU (very slow).")
@@ -60,14 +55,23 @@ def main():
     model = YOLO(str(BASE_MODEL))
     results = model.train(
         data=str(DATA_YAML),
+        batch=0.8,
         epochs=EPOCHS,
         patience=PATIENCE,
-        batch=BATCH,
         imgsz=IMGSZ,
         device=DEVICE,
         project=str(ROOT / "runs" / "detect"),
         name="ppe",
         exist_ok=False,
+        fraction=0.5,
+        resume=True,
+        
+        cls=1.5,
+        translate=0.5,
+        scale=0.7,
+        shear=90,
+        perspective=5e-4,
+        erasing=0.0
     )
 
     # results.save_dir points at runs/detect/ppe[N]; best.pt lives under weights/.
