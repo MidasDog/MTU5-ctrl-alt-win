@@ -12,6 +12,11 @@ SENSOR_STATE. The Nano has only temp/humidity/light, so `flame_detected` is DERI
 from temperature (FLAME_TEMP_C) and `magnetic_drop_alert`/`acoustic_sos_triggered`
 stay False — honest: those sensors aren't on this hardware.
 
+The env role is also the Nano's single serial OWNER, so it drives the actuators wired
+to the Nano (LED traffic light + KY-006 buzzer): each loop it reads the vision brain's
+state and writes one mode line back to the Nano — "M:OK" (green) / "M:BREACH" (red) /
+"M:SOS" (red blink + buzzer). Disable with --no-actuators. See arduiino/src/main.cpp.
+
 `--role obstacle` reads the upesy_wroom ESP32 (prints "Obstacle detected!" /
 "No obstacle detected.") and writes OBSTACLE_STATE for mission_control to honor on
 the approach.
@@ -43,6 +48,18 @@ def parse_env_line(line: str) -> dict | None:
     if "temp" not in vals or "hum" not in vals:
         return None
     return vals
+
+
+def actuator_mode() -> str:
+    """Decide the Nano's LED/buzzer mode from the vision brain's latest state.
+    The Pi decides (it sees PPE/falls); the Nano just renders. Reads are defensive
+    so a missing vision file simply means 'OK' (all clear)."""
+    v = rp.read_block(rp.VISION_STATE, "vision_analytics", {}) or {}
+    if v.get("fallen_worker_sos"):
+        return "SOS"           # red blinking + buzzer beacon (fallen worker)
+    if v.get("ppe_breaches"):
+        return "BREACH"        # solid red (PPE violation)
+    return "OK"                # green (compliant)
 
 
 def env_block(vals: dict) -> dict:
@@ -86,6 +103,8 @@ def run_env(args) -> None:
                            {"environment_sensors": env_block({"temp": t, "hum": 45, "a": 20})})
             time.sleep(1.0)
     ser = _open_serial(args.port, args.baud)
+    last_mode = None
+    last_cmd_t = 0.0
     while True:
         if ser is None:
             rp.write_block(rp.SENSOR_STATE, {"environment_sensors": last})   # hold last-known
@@ -102,6 +121,21 @@ def run_env(args) -> None:
         if vals:
             last = env_block(vals)
             rp.write_block(rp.SENSOR_STATE, {"environment_sensors": last})
+
+        # Drive the Nano's LED traffic-light + buzzer from the vision brain.
+        # We already own this serial port, so writing the mode here keeps the
+        # single-owner rule (no second process opens /dev/ttyACM0). Send on change,
+        # plus a ~2s heartbeat so the Nano recovers if a line is missed.
+        if not args.no_actuators:
+            now = time.time()
+            mode = actuator_mode()
+            if mode != last_mode or (now - last_cmd_t) > 2.0:
+                try:
+                    ser.write(f"M:{mode}\n".encode())
+                    last_mode, last_cmd_t = mode, now
+                except Exception as e:
+                    print(f"[sensor] actuator write failed ({e}); reconnecting")
+                    ser = None
 
 
 def run_obstacle(args) -> None:
@@ -133,6 +167,8 @@ def main() -> None:
     ap.add_argument("--port", default=None, help="serial port (defaults by role)")
     ap.add_argument("--baud", type=int, default=None)
     ap.add_argument("--mock", action="store_true", help="emit fake values (no hardware)")
+    ap.add_argument("--no-actuators", action="store_true",
+                    help="env role: don't send LED/buzzer mode commands to the Nano")
     args = ap.parse_args()
 
     if args.role == "env":
