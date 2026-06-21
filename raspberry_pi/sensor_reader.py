@@ -134,8 +134,10 @@ def run_env(args) -> None:
                     ser.write(f"M:{mode}\n".encode())
                     last_mode, last_cmd_t = mode, now
                 except Exception as e:
-                    print(f"[sensor] actuator write failed ({e}); reconnecting")
-                    ser = None
+                    # NON-FATAL: keep the read link. Tearing it down here would reopen
+                    # the port and reset the Nano (DTR) into its init header, stalling
+                    # sensor values at the safe defaults.
+                    print(f"[sensor] actuator write skipped ({e})")
 
 
 def run_obstacle(args) -> None:

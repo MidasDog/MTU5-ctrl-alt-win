@@ -104,6 +104,22 @@ state is visible. To also test the camera card here, run the laptop webcam backe
 `python vision/run_webcam_vision.py --stream-port 8090` (camera URL stays `http://localhost:8090/stream`).
 Test the supervisor logic with no chassis: `DRY_RUN=1 ./run_rover.sh`.
 
+## ⚠️ Demo gotchas (read before the live run)
+- **One telemetry writer at a time.** Only ONE process may write `/rover/live`: either the Pi's
+  `run_rover.sh` (REAL) **or** the laptop's `telemetry.py` (MOCK) — *never both*. Running both makes
+  them fight over the doc every second and the dashboard flickers between real and fake data.
+- **The dashboard dot is a dead-reckoned estimate, not proof the wheels turned.** `mission_control`
+  integrates the *commanded* velocity (no encoders/SLAM), so the map dot moves whenever we *command*
+  drive — even if the motors don't. To confirm real motion, watch the wheels or run
+  `python3 raspberry_pi/drive_test.py` (streams known commands straight to the chassis).
+- **`/incidents` is append-only.** Old mock runs leave events (magnetic/acoustic/PPE) that linger in
+  the SYSTEM LOG forever. `server.py` now hides incidents older than `INCIDENT_WINDOW_S` (15 min);
+  to wipe them outright before a demo, run `python tests/reset_firestore.py`.
+- **Camera-free fallback:** `SIM_VISION=1 ./run_rover.sh --no-obstacle` drives the real rover +
+  real LED/buzzer + real dashboard from a scripted vision story — use it to rehearse or if the OAK
+  won't detect on stage.
+- **Health check anytime:** `./check_rover.sh` reports what's up/down in plain English.
+
 ## 🔐 Security
 The Firebase service-account key must **never** be committed. It belongs only at
 `config/serviceAccountKey.json` (git-ignored), or via the `GOOGLE_APPLICATION_CREDENTIALS`

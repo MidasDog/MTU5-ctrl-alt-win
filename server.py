@@ -10,6 +10,7 @@ pipeline's PPE breaches and the fall-response now actually reach the screen.
 import os
 import time
 import logging
+from datetime import datetime, timezone, timedelta
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,6 +21,10 @@ import uvicorn
 logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
 
 KEY_PATH = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "config/serviceAccountKey.json")
+
+# Only surface incidents from the recent past, so stale events from an old mock run
+# (the append-only /incidents collection is never auto-pruned) can't haunt the log.
+INCIDENT_WINDOW_S = int(os.environ.get("INCIDENT_WINDOW_S", "900"))   # 15 minutes
 
 if not firebase_admin._apps:
     try:
@@ -97,16 +102,29 @@ async def get_telemetry():
     env = data.get("environment_sensors", {})
     vision = data.get("vision_analytics", {})
 
-    # recent incidents (fall / flame / ppe_breach / sos / magnetic) as the event log
+    # recent incidents (fall / flame / ppe_breach / sos / magnetic) as the event log.
+    # Pull the newest few, then drop anything older than INCIDENT_WINDOW_S so a past
+    # mock run's leftovers never reappear. A just-written doc may have an unresolved
+    # server timestamp (None) — keep those, they're brand new.
     event_log = []
     try:
+        cutoff = datetime.now(timezone.utc) - timedelta(seconds=INCIDENT_WINDOW_S)
         inc = (db.collection("incidents")
                  .order_by("timestamp", direction=firestore.Query.DESCENDING)
-                 .limit(8).stream())
+                 .limit(20).stream())
         for d in inc:
             e = d.to_dict()
+            ts = e.get("timestamp")
+            if ts is not None:
+                try:
+                    if ts < cutoff:
+                        continue       # stale — skip
+                except TypeError:
+                    pass               # odd/naive ts — don't filter it out
             event_log.append({"type": str(e.get("type", "EVENT")).upper(),
                               "msg": _incident_msg(e)})
+            if len(event_log) >= 8:
+                break
     except Exception:
         pass  # index not built yet / empty collection — dashboard still renders
 
