@@ -1,0 +1,6 @@
+# Shell scripts MUST stay LF — CRLF line endings make bash fail on the Pi
+# ("/usr/bin/env: bash\r: No such file or directory") and show as spurious local
+# modifications after checkout. Force LF regardless of the committer's OS.
+*.sh text eol=lf
+run_rover.sh text eol=lf
+check_rover.sh text eol=lf

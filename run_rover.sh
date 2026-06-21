@@ -53,14 +53,21 @@ launch "$ROVER_PY" "$RP/sensor_reader.py" --role env
 # 2) obstacle detector (upesy_wroom ESP32) — optional
 [ "$WITH_OBSTACLE" = "1" ] && launch "$ROVER_PY" "$RP/sensor_reader.py" --role obstacle
 
-# 3) vision on the OAK-1 (writes vision_state + gaze_cmd; never touches serial).
-#    --no-window: the Pi is headless. --stream-port: live annotated feed for the
-#    dashboard camera block (direct Pi->browser over the demo LAN, not via Firebase).
+# 3) vision. Normally the OAK-1 camera (writes vision_state + gaze_cmd; never touches
+#    serial; serves the MJPEG feed). --no-window: the Pi is headless. --stream-port:
+#    live annotated feed for the dashboard camera block (direct Pi->browser LAN).
+#    SIM_VISION=1 runs a SCRIPTED vision sequence instead (no camera) — everything
+#    downstream stays real (driving, LED/buzzer, dashboard). Rehearsal / live fallback.
 STREAM_PORT="${STREAM_PORT:-8090}"
-launch "$OAK_PY" vision/run_oak_vision.py \
-    --json-out "$ROVER_STATE_DIR/vision_state.json" \
-    --gaze --gaze-transport router --gaze-out "$ROVER_STATE_DIR/gaze_cmd.json" \
-    --no-window --stream-port "$STREAM_PORT"
+if [ "${SIM_VISION:-0}" = "1" ]; then
+    echo "[run_rover] SIM_VISION=1 — scripted vision (no OAK camera, no :$STREAM_PORT feed)"
+    launch "$ROVER_PY" "$RP/sim_vision.py"
+else
+    launch "$OAK_PY" vision/run_oak_vision.py \
+        --json-out "$ROVER_STATE_DIR/vision_state.json" \
+        --gaze --gaze-transport router --gaze-out "$ROVER_STATE_DIR/gaze_cmd.json" \
+        --no-window --stream-port "$STREAM_PORT"
+fi
 
 # 4) supervisor — sole owner of the chassis serial port
 launch "$ROVER_PY" "$RP/mission_control.py" $MC_FLAGS
