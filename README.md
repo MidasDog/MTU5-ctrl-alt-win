@@ -52,7 +52,10 @@ ctrl-alt-win/
 ├── arduiino_esp32/                   # ESP32 obstacle detector firmware
 ├── run_rover.sh                      # one-command launcher for the on-rover stack
 ├── tests/test_firestore.py          # Firestore connectivity smoke test (reads /rover/live)
-└── requirements.txt
+├── requirements-pi.txt             # Pi venv (telemetry/sensors/mission): firebase + pyserial
+├── requirements-oak.txt            # Pi OAK venv: depthai + opencv-headless
+├── requirements-server.txt         # laptop dashboard backend: fastapi + uvicorn + firebase
+└── requirements-dev.txt            # laptop TRAINING only (torch+CUDA) — never on the Pi
 ```
 
 ## 🚀 Running it

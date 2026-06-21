@@ -7,11 +7,23 @@ You need a Google Cloud service-account key for the Firestore project.
    Alternatively, point `GOOGLE_APPLICATION_CREDENTIALS` at it.
 3. **Never commit it.** If a key is ever exposed, revoke + rotate it in the Firebase console.
 
-### 2. Python environment (dashboard side: server + telemetry mock)
+### 2. Python environment — pick the file for YOUR machine
+There are four requirements files, one per role. **Do NOT use `requirements-dev.txt` on the
+Pi** — it's a heavy dev/training freeze (torch + CUDA) that fills the SD card and doesn't apply
+to an ARM Pi with no NVIDIA GPU.
+
+| Machine / role | File | What it has |
+|---|---|---|
+| Laptop — dashboard backend (`server.py`, telemetry mock) | `requirements-server.txt` | fastapi, uvicorn, firebase-admin |
+| Pi — telemetry/sensors/mission (`run_rover.sh`) | `requirements-pi.txt` | firebase-admin, pyserial |
+| Pi — OAK-1 vision venv | `requirements-oak.txt` | depthai, opencv-headless |
+| Laptop — model training only (`vision/train_ppe.py`) | `requirements-dev.txt` | torch, ultralytics, … |
+
+Dashboard side (laptop):
 ```bash
 python -m venv .venv
 . .venv/bin/activate            # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-server.txt
 ```
 
 ### 3. Frontend

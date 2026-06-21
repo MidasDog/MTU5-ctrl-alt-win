@@ -28,8 +28,8 @@ DATA_YAML = ROOT / "dataset" / "ppe-public" / "data.yaml"
 OUTPUT_WEIGHTS = ROOT / "ppe_trained.pt"
 
 # Hyperparameters agreed with the user: balanced quality on an RTX 4060 (8 GB).
-EPOCHS = 20
-PATIENCE = 15        # early-stop if val mAP plateaus for this many epochs
+EPOCHS = 30
+PATIENCE = 20        # early-stop if val mAP plateaus for this many epochs
 BATCH = 16
 IMGSZ = 640
 DEVICE = 0           # the 4060; set to "cpu" only as a last resort
@@ -63,8 +63,8 @@ def main():
         project=str(ROOT / "runs" / "detect"),
         name="ppe",
         exist_ok=False,
-        fraction=0.5,
-        resume=True,
+        fraction=0.8,
+        resume=False,
         
         cls=1.5,
         translate=0.5,
