@@ -42,6 +42,18 @@ MC_FLAGS=""
 
 export ROVER_STATE_DIR="${ROVER_STATE_DIR:-/dev/shm}"
 
+# Announce the active mode so you're never guessing what's live vs simulated.
+if [ "${SIM_VISION:-0}" = "1" ]; then
+    MODE_BANNER="SCRIPTED VISION (SIM_VISION) — scripted camera, real sensors/LED/buzzer"
+elif [ "${DRY_RUN:-0}" = "1" ]; then
+    MODE_BANNER="HYBRID — LIVE camera + LIVE sensors, SIMULATED chassis (no rover needed)"
+else
+    MODE_BANNER="FULL LIVE — physical chassis (rover must be connected)"
+fi
+echo "==================================================================="
+echo "[run_rover] MODE: $MODE_BANNER"
+echo "==================================================================="
+
 pids=()
 launch() { echo "[run_rover] starting: $*"; "$@" & pids+=("$!"); }
 cleanup() { echo; echo "[run_rover] stopping…"; kill "${pids[@]}" 2>/dev/null; wait 2>/dev/null; }
