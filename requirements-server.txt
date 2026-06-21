@@ -1,0 +1,15 @@
+# =============================================================================
+# requirements-server.txt — the dashboard BACKEND, which runs on the LAPTOP
+# (NOT the rover). server.py imports: fastapi, uvicorn, firebase_admin.
+#
+# The React frontend is separate (cd frontend && npm install && npm start).
+#
+# Install:   pip install -r requirements-server.txt
+#
+# (The laptop may also run raspberry_pi/telemetry.py in MOCK mode as a no-rover
+# fallback; firebase-admin below covers that too.)
+# =============================================================================
+fastapi==0.138.0
+uvicorn==0.49.0
+firebase-admin==7.4.0
+python-multipart==0.0.32

@@ -1,0 +1,15 @@
+# =============================================================================
+# requirements-oak.txt — the OAK-1 vision venv on the Raspberry Pi.
+#
+# run_oak_vision.py imports: depthai, cv2 (opencv), and the stdlib-only
+# mjpeg_stream.py. Headless on the Pi (--no-window), so opencv-python-headless
+# is correct — no GUI/Qt deps to drag in.
+#
+# Install:   python3 -m venv oak
+#            oak/bin/pip install -r requirements-oak.txt
+#
+# NOTE: depthai is the on-device inference runtime (Myriad X). If piwheels lacks a
+# matching aarch64 wheel for your Python, install depthai per Luxonis' Pi guide.
+# =============================================================================
+depthai
+opencv-python-headless

@@ -74,6 +74,11 @@ def parse_args():
                    help="also draw muted negation/other boxes")
     p.add_argument("--debug", action="store_true",
                    help="print every frame's raw detections (label+conf)")
+    # --- live camera feed (dashboard camera block) ---
+    p.add_argument("--stream-port", type=int, default=None,
+                   help="serve the ANNOTATED feed as MJPEG on this port (dashboard <img>)")
+    p.add_argument("--no-window", action="store_true",
+                   help="headless: don't open the OpenCV window (the Pi has no display)")
     # --- gaze / pan-tilt ---
     p.add_argument("--gaze", action="store_true",
                    help="enable pan/tilt gaze control (off by default)")
@@ -105,6 +110,12 @@ def main():
         )
         print(f"Gaze enabled — transport={args.gaze_transport}"
               + (f" port={args.gaze_port}" if args.gaze_transport == "direct" else ""))
+
+    streamer = None
+    if args.stream_port:
+        from mjpeg_stream import FrameStreamer
+        streamer = FrameStreamer(args.stream_port).start()
+        print(f"Camera feed: MJPEG on http://0.0.0.0:{args.stream_port}/stream")
 
     archive = dai.NNArchive(args.archive)
 
@@ -183,20 +194,29 @@ def main():
                     fps = (len(frame_times) - 1) / span
 
             overlay.render(frame, analytics.views(), block, fps, show_all=args.show_all)
-            cv2.imshow("MTU Sentinel - Vision Brain (OAK-1)  [q to quit]", frame)
+            if streamer is not None:
+                streamer.update(frame)            # push the annotated frame to the dashboard
+            if not args.no_window:
+                cv2.imshow("MTU Sentinel - Vision Brain (OAK-1)  [q to quit]", frame)
 
             if now - last_emit >= 1.0:
                 print(json.dumps({"vision_analytics": block}))
                 if args.json_out:
-                    Path(args.json_out).write_text(json.dumps(block, indent=2))
+                    # Write the SAME wrapped shape as stdout so every consumer
+                    # (mission_control, telemetry) reads .get("vision_analytics").
+                    Path(args.json_out).write_text(
+                        json.dumps({"vision_analytics": block}, indent=2))
                 last_emit = now
 
-            if cv2.waitKey(1) == ord("q"):
+            # headless (Pi): no window/keyboard — quit via Ctrl-C / SIGTERM
+            if not args.no_window and cv2.waitKey(1) == ord("q"):
                 break
 
         cv2.destroyAllWindows()
         if rover_link is not None:
             rover_link.close()
+        if streamer is not None:
+            streamer.close()
         print("Done. Final block:", json.dumps(analytics.to_block()))
 
 

@@ -37,6 +37,14 @@ ppe_oak.tar.xz
 # Ignore specific environment variable files
 .env
 serviceAccountKey.json
+# Firebase admin keys — NEVER commit any service-account key (any name).
+# (mtu-rover-firebase-adminsdk-*.json was leaked once; revoke+rotate it in console.)
+*firebase-adminsdk*.json
+mtu-rover-firebase-adminsdk-fbsvc-cfea0de23d.json
+
+# Local rover state dir used for --dry-run testing off the Pi
+_state/
+.rover_state/
 
 # Ignore an entire directory (e.g., Node.js dependencies)
 node_modules/

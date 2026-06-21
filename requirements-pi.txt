@@ -1,0 +1,21 @@
+# =============================================================================
+# requirements-pi.txt — the ON-ROVER Python deps (Raspberry Pi GENERAL venv).
+#
+# This is for the processes run by run_rover.sh EXCEPT vision:
+#     telemetry.py        -> firebase_admin
+#     sensor_reader.py    -> pyserial
+#     mission_control.py  -> (stdlib only; uses chassis.py -> base_ctrl, already on Pi)
+#
+# It is DELIBERATELY tiny. Do NOT use the big requirements.txt on the Pi — that is
+# a dev-laptop freeze (torch + CUDA + streamlit + training libs). torch pulls ~1.5GB
+# of NVIDIA CUDA wheels that DO NOT APPLY to an ARM Pi with no NVIDIA GPU, and it
+# fills the SD card ("No space left on device").
+#
+# Install:   python3 -m venv rpi_venv
+#            rpi_venv/bin/pip install -r requirements-pi.txt
+#
+# Vision is separate: the OAK-1 runs in its own `oak` venv (see requirements-oak.txt).
+# The dashboard backend (server.py) runs on the LAPTOP (see requirements-server.txt).
+# =============================================================================
+firebase-admin==7.4.0
+pyserial==3.5
