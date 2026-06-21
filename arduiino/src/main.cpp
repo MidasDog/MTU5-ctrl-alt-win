@@ -7,12 +7,15 @@
 // This sketch reads ambient light, temperature, humidity, and radar
 // messages and exposes them over a custom BLE service with three
 
+// Constants
+const int TEMPERATURE_THRESHOLD = 50;
+
 // Output pins
 int ledPin = LED_BUILTIN;
 int buzzer = 12;
-int redLED = 10;
-int yellowLED = 9;
-int greenLED = 8;
+int redLED = 11;
+int yellowLED = 10;
+int greenLED = 9;
 
 unsigned long previousMillis = 0;
 const long updateInterval = 1000; // 1 second interval for sensors/BLE
@@ -86,14 +89,12 @@ Serial.println("----------------------------------------");
 }
 
 void loop() {
-  // 1. Declare variables ONCE at the top
   static int r = 0, g = 0, b = 0, a = 0; 
   static float temperature = 0;
   static float humidity = 0;
 
   unsigned long currentMillis = millis();
 
-  // 2. Only enter this block once per second
   if (currentMillis - previousMillis >= updateInterval) {
     previousMillis = currentMillis;
 
@@ -104,34 +105,55 @@ void loop() {
     temperature = HS300x.readTemperature();
     humidity    = HS300x.readHumidity();
 
-    // Logic for LEDs
-    if (temperature > 20.0) {
-      currentLedInterval = 500;
-      play_note(NOTE_RE, 250);
-      play_note(NOTE_RE, 250);
-      play_note(NOTE_RE, 250);
-      play_note(NOTE_SOL_LOW, 500);
-      play_note(NOTE_RE_HIGH, 500);
-      play_note(NOTE_DO_HIGH, 250);
-      play_note(NOTE_SI, 250);
-      play_note(NOTE_LA, 250);
-      play_note(NOTE_SOL, 1000);
-      play_note(NOTE_RE_HIGH, 500);
-
-      play_note(NOTE_DO, 250);
-      play_note(NOTE_SI_LOW, 250);
-      play_note(NOTE_LA_LOW, 250);
-      play_note(NOTE_SOL, 1000);
-      play_note(NOTE_RE, 500);
-
-      play_note(NOTE_DO, 250);
-      play_note(NOTE_SI_LOW, 250);
-      play_note(NOTE_DO, 250);
-      play_note(NOTE_LA_LOW, 500);
+    if (temperature < 30) {
+      digitalWrite(redLED, LOW);
+      digitalWrite(yellowLED, LOW);
+      digitalWrite(greenLED, HIGH);
     }
-    if (humidity < 40.0 || humidity > 60.0) { currentLedInterval = 100; }
+    else if (temperature >= 30 && temperature < TEMPERATURE_THRESHOLD) {
+      digitalWrite(greenLED, LOW);
+      digitalWrite(yellowLED, LOW);
+      digitalWrite(yellowLED, HIGH);
+    }
+    else if (temperature >= TEMPERATURE_THRESHOLD) {
+      digitalWrite(greenLED, LOW);
+      digitalWrite(yellowLED, LOW);
+      digitalWrite(redLED, HIGH);
+    }
+  
+    // Logic for sensors
+    if (temperature > TEMPERATURE_THRESHOLD) {
+      currentLedInterval = 500;
+      // play_note(NOTE_RE, 250);
+      // play_note(NOTE_RE, 250);
+      // play_note(NOTE_RE, 250);
+      // play_note(NOTE_SOL_LOW, 500);
+      // play_note(NOTE_RE_HIGH, 500);
+      // play_note(NOTE_DO_HIGH, 250);
+      // play_note(NOTE_SI, 250);
+      // play_note(NOTE_LA, 250);
+      // play_note(NOTE_SOL, 1000);
+      // play_note(NOTE_RE_HIGH, 500);
 
-    // 3. Print INSIDE the block so it only prints once per second
+      // play_note(NOTE_DO, 250);
+      // play_note(NOTE_SI_LOW, 250);
+      // play_note(NOTE_LA_LOW, 250);
+      // play_note(NOTE_SOL, 1000);
+      // play_note(NOTE_RE, 500);
+
+      // play_note(NOTE_DO, 250);
+      // play_note(NOTE_SI_LOW, 250);
+      // play_note(NOTE_DO, 250);
+      // play_note(NOTE_LA_LOW, 500);
+    }
+    if (humidity < 40.0 || humidity > 60.0) {
+      currentLedInterval = 300;
+      for (int i = 0; i < 10; i++){
+      play_note(NOTE_SI, 400);
+      play_note(NOTE_SOL, 400);
+      }
+    }
+
     Serial.print("[");
     Serial.print("r:"); Serial.print(r); Serial.print(",");
     Serial.print("g:"); Serial.print(g); Serial.print(",");
@@ -142,7 +164,6 @@ void loop() {
     Serial.println("]"); 
   } 
 
-  // 4. Non-blocking LED logic (Keep this outside so it runs constantly)
   if (currentLedInterval > 0) {
     if (currentMillis - ledPreviousMillis >= currentLedInterval) {
       ledPreviousMillis = currentMillis;
