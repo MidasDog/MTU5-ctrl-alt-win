@@ -32,8 +32,15 @@ Mode mode = MODE_OK;               // default until the Pi says otherwise
 unsigned long previousMillis = 0;
 const long updateInterval = 1000;  // sensor print cadence (ms)
 
-unsigned long blinkPrev = 0;       // non-blocking SOS blink/beacon
-bool blinkOn = false;
+// Constants
+const int TEMPERATURE_THRESHOLD = 50;
+
+// Output pins
+int ledPin = LED_BUILTIN;
+int buzzer = 12;
+int redLED = 11;
+int yellowLED = 10;
+int greenLED = 9;
 
 float temperature = 0, humidity = 0;
 
@@ -106,16 +113,68 @@ void renderActuators(unsigned long now) {
 }
 
 void loop() {
-  unsigned long now = millis();
-  readCommand();                         // check for a new mode from the Pi
+  static int r = 0, g = 0, b = 0, a = 0; 
+  static float temperature = 0;
+  static float humidity = 0;
 
-  if (now - previousMillis >= updateInterval) {
-    previousMillis = now;
+  unsigned long currentMillis = millis();
+
+  if (currentMillis - previousMillis >= updateInterval) {
+    previousMillis = currentMillis;
 
     int r = 0, g = 0, b = 0, a = 0;
     if (APDS.colorAvailable()) APDS.readColor(r, g, b, a);
     temperature = HS300x.readTemperature();
     humidity    = HS300x.readHumidity();
+
+    if (temperature < 30) {
+      digitalWrite(redLED, LOW);
+      digitalWrite(yellowLED, LOW);
+      digitalWrite(greenLED, HIGH);
+    }
+    else if (temperature >= 30 && temperature < TEMPERATURE_THRESHOLD) {
+      digitalWrite(greenLED, LOW);
+      digitalWrite(yellowLED, LOW);
+      digitalWrite(yellowLED, HIGH);
+    }
+    else if (temperature >= TEMPERATURE_THRESHOLD) {
+      digitalWrite(greenLED, LOW);
+      digitalWrite(yellowLED, LOW);
+      digitalWrite(redLED, HIGH);
+    }
+  
+    // Logic for sensors
+    if (temperature > TEMPERATURE_THRESHOLD) {
+      currentLedInterval = 500;
+      // play_note(NOTE_RE, 250);
+      // play_note(NOTE_RE, 250);
+      // play_note(NOTE_RE, 250);
+      // play_note(NOTE_SOL_LOW, 500);
+      // play_note(NOTE_RE_HIGH, 500);
+      // play_note(NOTE_DO_HIGH, 250);
+      // play_note(NOTE_SI, 250);
+      // play_note(NOTE_LA, 250);
+      // play_note(NOTE_SOL, 1000);
+      // play_note(NOTE_RE_HIGH, 500);
+
+      // play_note(NOTE_DO, 250);
+      // play_note(NOTE_SI_LOW, 250);
+      // play_note(NOTE_LA_LOW, 250);
+      // play_note(NOTE_SOL, 1000);
+      // play_note(NOTE_RE, 500);
+
+      // play_note(NOTE_DO, 250);
+      // play_note(NOTE_SI_LOW, 250);
+      // play_note(NOTE_DO, 250);
+      // play_note(NOTE_LA_LOW, 500);
+    }
+    if (humidity < 40.0 || humidity > 60.0) {
+      currentLedInterval = 300;
+      for (int i = 0; i < 10; i++){
+      play_note(NOTE_SI, 400);
+      play_note(NOTE_SOL, 400);
+      }
+    }
 
     Serial.print("[");
     Serial.print("r:"); Serial.print(r); Serial.print(",");
@@ -124,7 +183,17 @@ void loop() {
     Serial.print("a:"); Serial.print(a); Serial.print(",");
     Serial.print("temp:"); Serial.print(temperature); Serial.print(",");
     Serial.print("hum:"); Serial.print(humidity);
-    Serial.println("]");
+    Serial.println("]"); 
+  } 
+
+  if (currentLedInterval > 0) {
+    if (currentMillis - ledPreviousMillis >= currentLedInterval) {
+      ledPreviousMillis = currentMillis;
+      ledState = !ledState;
+      digitalWrite(ledPin, ledState);
+    }
+  } else {
+    digitalWrite(ledPin, LOW);
   }
 
   renderActuators(now);                  // drive LED + buzzer every loop (non-blocking)
